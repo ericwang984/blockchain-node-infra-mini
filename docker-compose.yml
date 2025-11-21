@@ -1,0 +1,176 @@
+services:
+  # Ethereum Node 1
+  ethereum-node-1:
+    image: ethereum/client-go:latest
+    container_name: ethereum-node-1
+    ports:
+      - "8545:8545"
+      - "8546:8546"
+      - "30303:30303"
+      - "30303:30303/udp"
+    volumes:
+      - ethereum_data_1:/root/.ethereum
+    command: >
+      --http
+      --http.addr "0.0.0.0"
+      --http.port "8545"
+      --http.api "eth,net,web3,personal,admin"
+      --http.vhosts "*"
+      --ws
+      --ws.addr "0.0.0.0"
+      --ws.port "8546"
+      --ws.api "eth,net,web3,personal,admin"
+      --ws.origins "*"
+      --dev
+      --http.corsdomain "*"
+      --ws.origins "*"
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "sh", "-c", "apk add --no-cache curl && curl -f http://localhost:8545 || true"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Ethereum Node 2
+  ethereum-node-2:
+    image: ethereum/client-go:latest
+    container_name: ethereum-node-2
+    ports:
+      - "8555:8545"
+      - "8556:8546"
+      - "30304:30303"
+      - "30304:30303/udp"
+    volumes:
+      - ethereum_data_2:/root/.ethereum
+    command: >
+      --http
+      --http.addr "0.0.0.0"
+      --http.port "8545"
+      --http.api "eth,net,web3,personal,admin"
+      --http.vhosts "*"
+      --ws
+      --ws.addr "0.0.0.0"
+      --ws.port "8546"
+      --ws.api "eth,net,web3,personal,admin"
+      --ws.origins "*"
+      --dev
+      --http.corsdomain "*"
+      --ws.origins "*"
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "sh", "-c", "apk add --no-cache curl && curl -f http://localhost:8545 || true"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # API Gateway Service
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+      - ETHEREUM_NODE_1=http://ethereum-node-1:8545
+      - ETHEREUM_NODE_2=http://ethereum-node-2:8545
+      - API_KEY_SECRET=your-secret-key-here
+      - RATE_LIMIT_WINDOW_MS=60000
+      - RATE_LIMIT_MAX_REQUESTS=100
+    depends_on:
+      - ethereum-node-1
+      - ethereum-node-2
+      - redis
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis for rate limiting
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - api-gateway
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+
+  # Prometheus for monitoring
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+
+  # Grafana for visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    depends_on:
+      - prometheus
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+
+volumes:
+  ethereum_data_1:
+  ethereum_data_2:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  blockchain-network:
+    driver: bridge

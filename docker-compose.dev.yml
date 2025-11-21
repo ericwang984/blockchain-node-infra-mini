@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  # Development API Gateway with hot reload
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile.dev
+    container_name: api-gateway-dev
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+      - ETHEREUM_NODE_1=http://ethereum-node-1:8545
+      - ETHEREUM_NODE_2=http://ethereum-node-2:8545
+      - API_KEY_SECRET=dev-secret-key
+      - RATE_LIMIT_WINDOW_MS=60000
+      - RATE_LIMIT_MAX_REQUESTS=100
+      - LOG_LEVEL=debug
+    volumes:
+      - ./api-gateway/src:/app/src
+      - ./api-gateway/package.json:/app/package.json
+    depends_on:
+      - ethereum-node-1
+      - ethereum-node-2
+      - redis
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+    command: npm run dev

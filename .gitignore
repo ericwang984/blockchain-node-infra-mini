@@ -1,0 +1,52 @@
+# Environment variables
+.env
+.env.local
+.env.production
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Node modules
+node_modules/
+npm-debug.log*
+
+# Docker volumes
+data/
+ethereum_data_*/
+redis_data/
+prometheus_data/
+grafana_data/
+
+# SSL certificates (keep your own secure)
+nginx/ssl/*.pem
+nginx/ssl/*.key
+nginx/ssl/*.crt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+tmp/
+temp/
+
+# Coverage reports
+coverage/
+
+# Build outputs
+dist/
+build/
+
+# Backup files
+*.bak
+*.backup
